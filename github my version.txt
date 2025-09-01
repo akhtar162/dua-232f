@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SyncShare Studio - Real-time File Sharing</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/date-fns@3.6.0/index.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --background: hsl(240, 10%, 3.9%);
+            --foreground: hsl(0, 0%, 98%);
+            --card: hsl(240, 10%, 3.9%);
+            --card-foreground: hsl(0, 0%, 98%);
+            --primary: hsl(263, 70%, 50%);
+            --primary-foreground: hsl(0, 0%, 98%);
+            --secondary: hsl(240, 4%, 16%);
+            --secondary-foreground: hsl(0, 0%, 98%);
+            --muted: hsl(240, 5%, 6%);
+            --muted-foreground: hsl(240, 5%, 64.9%);
+            --border: hsl(240, 6%, 20%);
+            --destructive: hsl(0, 84.2%, 60.2%);
+            --destructive-foreground: hsl(0, 0%, 98%);
+            --radius: 0.75rem;
+            
+            --gradient-primary: linear-gradient(135deg, hsl(263, 70%, 50%), hsl(280, 70%, 60%));
+            --gradient-card: linear-gradient(135deg, hsl(240, 5%, 8%), hsl(240, 4%, 12%));
+            --gradient-upload: linear-gradient(135deg, hsl(263, 70%, 50%, 0.1), hsl(280, 70%, 60%, 0.1));
+            --shadow-glow: 0 0 20px hsl(263, 70%, 50%, 0.3);
+            --shadow-card: 0 4px 20px hsl(240, 10%, 3.9%, 0.3);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--background);
+            color: var(--foreground);
+            line-height: 1.5;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 1rem;
+        }
+
+        /* Header */
+        .header {
+            border-bottom: 1px solid var(--border);
+            background: var(--card);
+            padding: 1.5rem 0;
+        }
+
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        .title {
+            font-size: 2rem;
+            font-weight: bold;
+            background: var(--gradient-primary);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .subtitle {
+            color: var(--muted-foreground);
+            font-size: 0.875rem;
+            margin-top: 0.25rem;
+        }
+
+        .header-stats {
+            display: flex;
+            gap: 1.5rem;
+            font-size: 0.875rem;
+            color: var(--muted-foreground);
+        }
+
+        .stat-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .pulse {
+            width: 8px;
+            height: 8px;
+            background: var(--primary);
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* Main Content */
+        .main {
+            padding: 2rem 0;
+        }
+
+        /* Upload Zone */
+        .upload-zone {
+            border: 2px dashed var(--border);
+            border-radius: var(--radius);
+            background: var(--gradient-upload);
+            padding: 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 2rem;
+        }
+
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: var(--primary);
+            box-shadow: var(--shadow-glow);
+            transform: scale(1.02);
+        }
+
+        .upload-zone.uploading {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .upload-icon {
+            width: 48px;
+            height: 48px;
+            margin: 0 auto 1rem;
+            color: var(--primary);
+        }
+
+        .upload-title {
+            font-size: 1.125rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        .upload-subtitle {
+            color: var(--muted-foreground);
+            font-size: 0.875rem;
+            margin-bottom: 1rem;
+        }
+
+        .upload-limit {
+            color: var(--muted-foreground);
+            font-size: 0.75rem;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            border-radius: calc(var(--radius) - 2px);
+            font-size: 0.875rem;
+            font-weight: 500;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s ease;
+        }
+
+        .btn-secondary {
+            background: var(--secondary);
+            color: var(--secondary-foreground);
+        }
+
+        .btn-secondary:hover {
+            background: hsl(240, 4%, 20%);
+        }
+
+        .btn-destructive {
+            background: var(--destructive);
+            color: var(--destructive-foreground);
+        }
+
+        .btn-destructive:hover {
+            background: hsl(0, 84.2%, 50%);
+        }
+
+        /* Features Banner */
+        .features {
+            background: var(--gradient-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .features-grid {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            flex-wrap: wrap;
+        }
+
+        .feature-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.5rem;
+            text-align: center;
+        }
+
+        .feature-icon {
+            width: 24px;
+            height: 24px;
+            color: var(--primary);
+        }
+
+        .feature-text {
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+
+        /* Files Section */
+        .files-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .files-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+        }
+
+        .loading {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: var(--muted-foreground);
+            font-size: 0.875rem;
+        }
+
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid var(--muted-foreground);
+            border-top: 2px solid var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Files Grid */
+        .files-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .file-card {
+            background: var(--gradient-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 1.5rem;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .file-card:hover {
+            box-shadow: var(--shadow-card);
+            border-color: hsl(263, 70%, 50%, 0.5);
+            transform: scale(1.02);
+        }
+
+        .file-content {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .file-icon-container {
+            flex-shrink: 0;
+            width: 48px;
+            height: 48px;
+            background: hsl(263, 70%, 50%, 0.1);
+            border-radius: 0.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--primary);
+        }
+
+        .file-icon {
+            width: 24px;
+            height: 24px;
+        }
+
+        .file-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .file-name {
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: color 0.2s ease;
+        }
+
+        .file-card:hover .file-name {
+            color: var(--primary);
+        }
+
+        .file-meta {
+            display: flex;
+            gap: 1rem;
+            font-size: 0.75rem;
+            color: var(--muted-foreground);
+            margin-bottom: 1rem;
+        }
+
+        .file-actions {
+            display: flex;
+            gap: 0.5rem;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+
+        .file-card:hover .file-actions {
+            opacity: 1;
+        }
+
+        .realtime-indicator {
+            position: absolute;
+            top: 0.5rem;
+            right: 0.5rem;
+            width: 8px;
+            height: 8px;
+            background: var(--primary);
+            border-radius: 50%;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+
+        .file-card:hover .realtime-indicator {
+            opacity: 1;
+            animation: pulse 2s infinite;
+        }
+
+        /* Empty State */
+        .empty-state {
+            text-align: center;
+            padding: 3rem 0;
+        }
+
+        .empty-icon {
+            width: 48px;
+            height: 48px;
+            color: var(--muted-foreground);
+            margin: 0 auto 1rem;
+        }
+
+        .empty-title {
+            font-size: 1.125rem;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+        }
+
+        .empty-subtitle {
+            color: var(--muted-foreground);
+        }
+
+        /* Footer */
+        .footer {
+            border-top: 1px solid var(--border);
+            margin-top: 4rem;
+            padding: 1.5rem 0;
+            text-align: center;
+            font-size: 0.875rem;
+            color: var(--muted-foreground);
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 1rem;
+            box-shadow: var(--shadow-card);
+            z-index: 1000;
+            opacity: 0;
+            transform: translateY(-20px);
+            transition: all 0.3s ease;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .toast-title {
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+
+        .toast-description {
+            font-size: 0.875rem;
+            color: var(--muted-foreground);
+        }
+
+        .toast.error {
+            border-color: var(--destructive);
+        }
+
+        .toast.error .toast-title {
+            color: var(--destructive);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header-content {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .header-stats {
+                gap: 1rem;
+            }
+
+            .features-grid {
+                gap: 1rem;
+            }
+
+            .files-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .title {
+                font-size: 1.5rem;
+            }
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="container">
+            <div class="header-content">
+                <div>
+                    <h1 class="title">SyncShare Studio</h1>
+                    <p class="subtitle">Real-time file sharing for everyone</p>
+                </div>
+                
+                <div class="header-stats">
+                    <div class="stat-item">
+                        <div class="pulse"></div>
+                        <span>Live</span>
+                    </div>
+                    
+                    <div class="stat-item">
+                        <svg class="feature-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                        </svg>
+                        <span id="file-count">0 files</span>
+                    </div>
+                    
+                    <div class="stat-item">
+                        <svg class="feature-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"></path>
+                        </svg>
+                        <span>Public</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main">
+        <div class="container">
+            <!-- Upload Zone -->
+            <div class="upload-zone" id="upload-zone">
+                <input type="file" id="file-input" multiple style="display: none;">
+                
+                <svg class="upload-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                </svg>
+                
+                <h3 class="upload-title" id="upload-title">Upload files to share</h3>
+                <p class="upload-subtitle">Drag & drop files here, or click to select files</p>
+                <p class="upload-limit">Maximum file size: 10MB</p>
+                
+                <button class="btn btn-secondary" id="choose-files-btn" style="margin-top: 1rem;">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                    </svg>
+                    Choose Files
+                </button>
+            </div>
+
+            <!-- Features Banner -->
+            <div class="features">
+                <div class="features-grid">
+                    <div class="feature-item">
+                        <svg class="feature-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                        </svg>
+                        <span class="feature-text">Real-time Updates</span>
+                    </div>
+                    <div class="feature-item">
+                        <svg class="feature-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"></path>
+                        </svg>
+                        <span class="feature-text">Multi-user Access</span>
+                    </div>
+                    <div class="feature-item">
+                        <svg class="feature-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                        </svg>
+                        <span class="feature-text">Instant Sharing</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Files Section -->
+            <div class="files-section">
+                <div class="files-header">
+                    <h2 class="files-title">Shared Files</h2>
+                    <div class="loading hidden" id="loading">
+                        <div class="spinner"></div>
+                        <span>Loading files...</span>
+                    </div>
+                </div>
+
+                <div class="files-grid" id="files-grid"></div>
+                
+                <div class="empty-state" id="empty-state">
+                    <svg class="empty-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                    </svg>
+                    <h3 class="empty-title">No files shared yet</h3>
+                    <p class="empty-subtitle">Upload some files to get started with real-time sharing!</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <p>Built with ❤️ using Supabase Real-time • Share files instantly with anyone</p>
+        </div>
+    </footer>
+
+    <!-- Toast Container -->
+    <div class="toast" id="toast">
+        <div class="toast-title" id="toast-title"></div>
+        <div class="toast-description" id="toast-description"></div>
+    </div>
+
+    <script>
+        // Initialize Supabase
+        const { createClient } = supabase;
+        const supabaseClient = createClient(
+            'https://pmzytvgvtgpctlogppaq.supabase.co',
+            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBtenl0dmd2dGdwY3Rsb2dwcGFxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTY2OTcwMTIsImV4cCI6MjA3MjI3MzAxMn0.HEaZKPLPEfJSFrYDdqYgRx9VIyCszsB9H-B_o9SRnD4'
+        );
+
+        // Global variables
+        let files = [];
+        let realtimeChannel = null;
+
+        // DOM elements
+        const uploadZone = document.getElementById('upload-zone');
+        const fileInput = document.getElementById('file-input');
+        const uploadTitle = document.getElementById('upload-title');
+        const chooseFilesBtn = document.getElementById('choose-files-btn');
+        const filesGrid = document.getElementById('files-grid');
+        const emptyState = document.getElementById('empty-state');
+        const loading = document.getElementById('loading');
+        const fileCount = document.getElementById('file-count');
+        const toast = document.getElementById('toast');
+        const toastTitle = document.getElementById('toast-title');
+        const toastDescription = document.getElementById('toast-description');
+
+        // Utility functions
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        function formatTimeAgo(dateString) {
+            const date = new Date(dateString);
+            const now = new Date();
+            const diffInSeconds = Math.floor((now - date) / 1000);
+            
+            if (diffInSeconds < 60) return 'just now';
+            if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)}m ago`;
+            if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)}h ago`;
+            return `${Math.floor(diffInSeconds / 86400)}d ago`;
+        }
+
+        function getFileIcon(fileType) {
+            if (fileType.startsWith('image/')) {
+                return '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 15.546c-1.18 0-2.235-.537-2.943-1.383C17.159 13.283 16.146 13 15 13c-1.146 0-2.159.283-3.057 1.163C11.235 15.009 10.18 15.546 9 15.546M21 10.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 15.546c-1.18 0-2.235-.537-2.943-1.383C17.159 13.283 16.146 13 15 13c-1.146 0-2.159.283-3.057 1.163C11.235 15.009 10.18 15.546 9 15.546M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"></path>';
+            }
+            if (fileType.startsWith('video/')) {
+                return '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m15 10 4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14M5 18h8a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2Z"></path>';
+            }
+            if (fileType.startsWith('audio/')) {
+                return '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18V5l12-2v13M9 9l12-2M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"></path>';
+            }
+            if (fileType.includes('zip') || fileType.includes('rar')) {
+                return '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12V7a1 1 0 0 1 1-1h4l2 2h4a1 1 0 0 1 1 1v3M5 12l4-4 4 4m6 5H9a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2l2 2h4a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1Z"></path>';
+            }
+            return '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>';
+        }
+
+        function showToast(title, description, isError = false) {
+            toastTitle.textContent = title;
+            toastDescription.textContent = description;
+            toast.className = isError ? 'toast error show' : 'toast show';
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // File operations
+        async function uploadFile(file) {
+            try {
+                uploadZone.classList.add('uploading');
+                uploadTitle.textContent = 'Uploading...';
+                chooseFilesBtn.style.display = 'none';
+
+                // Generate unique filename
+                const fileExt = file.name.split('.').pop();
+                const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
+                const filePath = fileName;
+
+                // Upload to Supabase Storage
+                const { error: uploadError } = await supabaseClient.storage
+                    .from('shared-files')
+                    .upload(filePath, file);
+
+                if (uploadError) throw uploadError;
+
+                // Insert metadata into tracking table
+                const { error: dbError } = await supabaseClient
+                    .from('shared_files')
+                    .insert({
+                        file_name: file.name,
+                        file_size: file.size,
+                        file_type: file.type || 'application/octet-stream',
+                        storage_path: filePath,
+                    });
+
+                if (dbError) throw dbError;
+
+                showToast('File uploaded successfully!', `${file.name} has been shared.`);
+
+            } catch (error) {
+                console.error('Upload error:', error);
+                showToast('Upload failed', 'There was an error uploading your file.', true);
+            } finally {
+                uploadZone.classList.remove('uploading');
+                uploadTitle.textContent = 'Upload files to share';
+                chooseFilesBtn.style.display = 'inline-flex';
+            }
+        }
+
+        async function downloadFile(file) {
+            try {
+                const { data, error } = await supabaseClient.storage
+                    .from('shared-files')
+                    .download(file.storage_path);
+
+                if (error) throw error;
+
+                const url = URL.createObjectURL(data);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = file.file_name;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                showToast('Download started', `${file.file_name} is downloading.`);
+            } catch (error) {
+                console.error('Download error:', error);
+                showToast('Download failed', 'There was an error downloading the file.', true);
+            }
+        }
+
+        async function deleteFile(file) {
+            try {
+                const button = event.target;
+                const originalText = button.textContent;
+                button.textContent = 'Deleting...';
+                button.disabled = true;
+
+                // Delete from storage
+                const { error: storageError } = await supabaseClient.storage
+                    .from('shared-files')
+                    .remove([file.storage_path]);
+
+                if (storageError) throw storageError;
+
+                // Delete metadata
+                const { error: dbError } = await supabaseClient
+                    .from('shared_files')
+                    .delete()
+                    .eq('id', file.id);
+
+                if (dbError) throw dbError;
+
+                showToast('File deleted', `${file.file_name} has been removed.`);
+
+            } catch (error) {
+                console.error('Delete error:', error);
+                showToast('Delete failed', 'There was an error deleting the file.', true);
+                button.textContent = originalText;
+                button.disabled = false;
+            }
+        }
+
+        // UI functions
+        function updateFileCount() {
+            fileCount.textContent = `${files.length} file${files.length !== 1 ? 's' : ''}`;
+        }
+
+        function renderFiles() {
+            if (files.length === 0) {
+                filesGrid.innerHTML = '';
+                emptyState.style.display = 'block';
+            } else {
+                emptyState.style.display = 'none';
+                filesGrid.innerHTML = files.map(file => `
+                    <div class="file-card">
+                        <div class="file-content">
+                            <div class="file-icon-container">
+                                <svg class="file-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    ${getFileIcon(file.file_type)}
+                                </svg>
+                            </div>
+                            
+                            <div class="file-info">
+                                <h3 class="file-name">${file.file_name}</h3>
+                                
+                                <div class="file-meta">
+                                    <span>${formatFileSize(file.file_size)}</span>
+                                    <span>${formatTimeAgo(file.uploaded_at)}</span>
+                                </div>
+
+                                <div class="file-actions">
+                                    <button class="btn btn-secondary" onclick="downloadFile(${JSON.stringify(file).replace(/"/g, '&quot;')})">
+                                        <svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-4-4m4 4l4-4M3 17V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"></path>
+                                        </svg>
+                                        Download
+                                    </button>
+                                    
+                                    <button class="btn btn-destructive" onclick="deleteFile(${JSON.stringify(file).replace(/"/g, '&quot;')})">
+                                        <svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                        </svg>
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="realtime-indicator"></div>
+                    </div>
+                `).join('');
+            }
+            updateFileCount();
+        }
+
+        // Data functions
+        async function fetchFiles() {
+            try {
+                loading.classList.remove('hidden');
+                
+                const { data, error } = await supabaseClient
+                    .from('shared_files')
+                    .select('*')
+                    .order('uploaded_at', { ascending: false });
+
+                if (error) throw error;
+
+                files = data || [];
+                renderFiles();
+            } catch (error) {
+                console.error('Error fetching files:', error);
+                showToast('Failed to load files', 'There was an error loading the files.', true);
+            } finally {
+                loading.classList.add('hidden');
+            }
+        }
+
+        function setupRealtime() {
+            realtimeChannel = supabaseClient
+                .channel('shared-files-changes')
+                .on(
+                    'postgres_changes',
+                    {
+                        event: '*',
+                        schema: 'public',
+                        table: 'shared_files'
+                    },
+                    (payload) => {
+                        console.log('Real-time update:', payload);
+                        
+                        switch (payload.eventType) {
+                            case 'INSERT':
+                                files.unshift(payload.new);
+                                break;
+                            case 'DELETE':
+                                files = files.filter(file => file.id !== payload.old.id);
+                                break;
+                            case 'UPDATE':
+                                files = files.map(file => 
+                                    file.id === payload.new.id ? payload.new : file
+                                );
+                                break;
+                        }
+                        renderFiles();
+                    }
+                )
+                .subscribe();
+        }
+
+        // Event listeners
+        uploadZone.addEventListener('click', () => {
+            if (!uploadZone.classList.contains('uploading')) {
+                fileInput.click();
+            }
+        });
+
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+
+        uploadZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+        });
+
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            
+            if (uploadZone.classList.contains('uploading')) return;
+
+            const droppedFiles = Array.from(e.dataTransfer.files);
+            droppedFiles.forEach(file => {
+                if (file.size > 10 * 1024 * 1024) {
+                    showToast('File too large', `${file.name} is larger than 10MB limit.`, true);
+                    return;
+                }
+                uploadFile(file);
+            });
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            const selectedFiles = Array.from(e.target.files);
+            selectedFiles.forEach(file => {
+                if (file.size > 10 * 1024 * 1024) {
+                    showToast('File too large', `${file.name} is larger than 10MB limit.`, true);
+                    return;
+                }
+                uploadFile(file);
+            });
+            e.target.value = '';
+        });
+
+        // Initialize app
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchFiles();
+            setupRealtime();
+        });
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            if (realtimeChannel) {
+                supabaseClient.removeChannel(realtimeChannel);
+            }
+        });
+    </script>
+</body>
+</html>
